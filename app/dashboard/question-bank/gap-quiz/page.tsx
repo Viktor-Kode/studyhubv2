@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { FiCheck, FiClock, FiX, FiBookOpen, FiLoader, FiPlus, FiRefreshCw } from 'react-icons/fi'
+import { FiCheck, FiClock, FiX, FiBookOpen, FiLoader, FiRefreshCw } from 'react-icons/fi'
 import { toast } from 'react-hot-toast'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import { checkGapAnswer, finishGapQuiz, GapQuizQuestion } from '@/lib/api/quizApi'
@@ -78,7 +78,6 @@ export default function GapQuizPage() {
   const [explanation, setExplanation] = useState('')
   const [explaining, setExplaining] = useState(false)
   const [savingReview, setSavingReview] = useState(false)
-  const [savedFlashcards, setSavedFlashcards] = useState(false)
   const startedAtRef = useRef<number>(Date.now())
 
   useEffect(() => {
@@ -173,24 +172,6 @@ export default function GapQuizPage() {
     }
   }
 
-  const saveMissedFlashcards = async () => {
-    if (!finalResult || savedFlashcards) return
-    const missed = finalResult.answers.filter((answer) => !answer.isCorrect)
-    try {
-      await Promise.all(missed.map((answer) => createFlashCard({
-        front: answer.question.replace('____', '_____'),
-        back: [answer.correctAnswer, answer.explanation].filter(Boolean).join(' — '),
-        category: 'Question Bank Review',
-        difficulty: session?.difficulty || 'medium',
-        tags: ['fill-in-gap', 'missed-question'],
-      })))
-      setSavedFlashcards(true)
-      toast.success('Missed gaps added to your flashcards.')
-    } catch {
-      toast.error('Could not add the missed gaps to flashcards.')
-    }
-  }
-
   const saveCurrentForReview = async () => {
     if (!session || !question || !checked || savingReview) return
     setSavingReview(true)
@@ -250,7 +231,6 @@ export default function GapQuizPage() {
 
           <div className="grid gap-3 sm:grid-cols-3">
             {missed.length > 0 && <button onClick={retryMissed} className="rounded-xl bg-indigo-600 px-4 py-3 font-bold hover:bg-indigo-500"><FiRefreshCw className="mr-2 inline" />Retry missed gaps</button>}
-            {missed.length > 0 && <button onClick={() => void saveMissedFlashcards()} disabled={savedFlashcards} className="rounded-xl border border-slate-700 px-4 py-3 font-bold hover:bg-slate-800 disabled:opacity-50"><FiPlus className="mr-2 inline" />{savedFlashcards ? 'Added to flashcards' : 'Add missed to flashcards'}</button>}
             <button onClick={() => router.push('/dashboard/question-bank')} className="rounded-xl border border-slate-700 px-4 py-3 font-bold hover:bg-slate-800">New quiz</button>
           </div>
         </div>
