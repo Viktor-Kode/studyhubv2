@@ -594,7 +594,7 @@ img, video, iframe {
   color: #e2e8f0;
 }
 .gap-setup-card .gap-file-dropzone > div:first-of-type { color: #cbd5e1; }
-.gap-setup-card input:not([type="file"]),
+.gap-setup-card input:not([type="file"]):not([type="checkbox"]),
 .gap-setup-card textarea,
 .gap-setup-card select {
   border-color: #2b3c59 !important;
@@ -618,6 +618,7 @@ img, video, iframe {
   transition: border-color .15s, background .15s;
 }
 .gap-question-type-option:not(:disabled):hover { border-color: #7982ff; }
+.gap-question-type-option:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; }
 .gap-question-type-option.selected { border-color: #8187ff; background: #20284c; }
 .gap-question-type-option.light { border-color: #dbe3ef; background: #fff; color: #172033; }
 .gap-question-type-option.light.selected { border-color: #665cf5; background: #f1f1ff; }

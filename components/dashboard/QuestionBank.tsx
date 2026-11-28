@@ -979,8 +979,8 @@ export default function QuestionBank({ className = '' }: QuestionBankProps) {
   return (
     <div className={`space-y-8 w-full max-w-full overflow-hidden ${className}`}>
       {/* Quiz Generation Card */}
-      <div className={`bg-white dark:bg-gray-800 rounded-2xl p-6 border border-gray-200 dark:border-gray-700 shadow-sm transition-all duration-300 ${questionType === 'fill-in-gap' ? 'gap-setup-card' : ''}`}>
-        <div className={`flex flex-wrap justify-between items-center gap-4 mb-6 ${questionType === 'fill-in-gap' ? 'gap-setup-header' : ''}`}>
+      <div className="gap-setup-card bg-white dark:bg-gray-800 rounded-2xl p-6 border border-gray-200 dark:border-gray-700 shadow-sm transition-all duration-300">
+        <div className="gap-setup-header flex flex-wrap justify-between items-center gap-4 mb-6">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg">
               <BiBrain className="text-emerald-500 text-2xl" />
@@ -1288,15 +1288,15 @@ export default function QuestionBank({ className = '' }: QuestionBankProps) {
               {/* Row 1: Type + Amount */}
               <div className="grid grid-cols-1 gap-4">
                 <div className="space-y-2">
-                  <h2 className={`gap-setup-step-title ${questionType === 'fill-in-gap' ? '' : 'question-step-light'}`}>2 · CHOOSE QUESTION TYPE</h2>
+                  <h2 className="gap-setup-step-title">2 · CHOOSE QUESTION TYPE</h2>
                   <div className="gap-question-type-list">
-                    <button type="button" aria-pressed={questionType === 'multiple-choice'} onClick={() => setQuestionType('multiple-choice')} className={`gap-question-type-option ${questionType === 'multiple-choice' ? 'selected' : ''} ${questionType !== 'fill-in-gap' ? 'light' : ''}`}>
+                    <button type="button" aria-pressed={questionType === 'multiple-choice'} onClick={() => setQuestionType('multiple-choice')} className={`gap-question-type-option ${questionType === 'multiple-choice' ? 'selected' : ''}`}>
                       <span className="gap-type-icon">☷</span><span className="min-w-0 text-left"><strong>Multiple choice</strong><small>Pick the right answer from four options.</small></span>
                     </button>
-                    <button type="button" aria-pressed={questionType === 'fill-in-gap'} onClick={() => { setQuestionType('fill-in-gap'); if (![5, 10, 15, 20].includes(Number(amount))) setAmount(5) }} className={`gap-question-type-option ${questionType === 'fill-in-gap' ? 'selected' : ''} ${questionType !== 'fill-in-gap' ? 'light' : ''}`}>
+                    <button type="button" aria-pressed={questionType === 'fill-in-gap'} onClick={() => { setQuestionType('fill-in-gap'); if (![5, 10, 15, 20].includes(Number(amount))) setAmount(5) }} className={`gap-question-type-option ${questionType === 'fill-in-gap' ? 'selected' : ''}`}>
                       <span className="gap-type-icon">↔</span><span className="min-w-0 text-left"><strong>Fill in the gap</strong><small>Type the missing key term from your notes.</small></span><span className="gap-new-badge">NEW</span>
                     </button>
-                    <button type="button" disabled className={`gap-question-type-option disabled ${questionType !== 'fill-in-gap' ? 'light' : ''}`}>
+                    <button type="button" disabled className="gap-question-type-option disabled">
                       <span className="gap-type-icon">☰</span><span className="min-w-0 text-left"><strong>Short answer</strong><small>Write a short answer and get feedback.</small></span><span className="gap-soon-badge">Soon</span>
                     </button>
                   </div>
@@ -1307,14 +1307,13 @@ export default function QuestionBank({ className = '' }: QuestionBankProps) {
                     {questionType === 'fill-in-gap' ? 'Number of questions' : 'Amount'}
                   </label>
                   {questionType === 'fill-in-gap' ? (
-                    <div className="grid grid-cols-4 gap-2">
-                      {[5, 10, 15, 20].map((count) => (
-                        <button key={count} type="button" onClick={() => setAmount(count)}
-                          className={`py-2.5 rounded-xl border text-sm font-bold transition-colors ${Number(amount) === count ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-900/60 border-blue-200 dark:border-gray-700 text-gray-700 dark:text-gray-200'}`}>
-                          {count}
-                        </button>
-                      ))}
-                    </div>
+                    <select
+                      value={Number(amount)}
+                      onChange={(e) => setAmount(Number(e.target.value))}
+                      className="w-full px-3 py-2 border border-blue-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-900/60 text-base outline-none font-bold text-gray-900 dark:text-gray-100"
+                    >
+                      {[5, 10, 15, 20].map((count) => <option key={count} value={count}>{count}</option>)}
+                    </select>
                   ) : <input
                     type="text"
                     inputMode="numeric"
@@ -1339,15 +1338,15 @@ export default function QuestionBank({ className = '' }: QuestionBankProps) {
               {questionType === 'fill-in-gap' && (
                 <div className="space-y-2">
                   <h2 className="gap-setup-step-title">3 · CUSTOMISE</h2>
-                  <label className="block text-[11px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400">Hint for each gap</label>
-                  <div className="flex gap-2">
-                    {([{ value: 'first-letter', label: 'First letter' }, { value: 'none', label: 'None' }] as const).map((hint) => (
-                      <button key={hint.value} type="button" onClick={() => setGapHint(hint.value)}
-                        className={`px-4 py-2 rounded-xl border text-sm font-bold ${gapHint === hint.value ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-900/60 border-blue-200 dark:border-gray-700 text-gray-700 dark:text-gray-200'}`}>
-                        {hint.label}
-                      </button>
-                    ))}
-                  </div>
+                  <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 text-sm font-semibold text-gray-700 dark:text-gray-200">
+                    <input
+                      type="checkbox"
+                      checked={gapHint === 'first-letter'}
+                      onChange={(e) => setGapHint(e.target.checked ? 'first-letter' : 'none')}
+                      className="h-5 w-5 accent-indigo-600"
+                    />
+                    Show first-letter hints
+                  </label>
                 </div>
               )}
 
@@ -1359,13 +1358,15 @@ export default function QuestionBank({ className = '' }: QuestionBankProps) {
                     Difficulty
                   </label>
                   {questionType === 'fill-in-gap' ? (
-                    <div className="flex flex-wrap gap-2">
-                      {(['easy', 'medium', 'hard'] as const).map((level) => (
-                        <button key={level} type="button" onClick={() => setDifficulty(level)} className={`gap-choice-pill ${difficulty === level ? 'active' : ''}`}>
-                          {level[0].toUpperCase() + level.slice(1)}
-                        </button>
-                      ))}
-                    </div>
+                    <select
+                      value={difficulty}
+                      onChange={(e) => setDifficulty(e.target.value as 'easy' | 'medium' | 'hard')}
+                      className="w-full px-3 py-2 border border-blue-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-900/60 text-base outline-none font-bold text-gray-900 dark:text-gray-100"
+                    >
+                      <option value="easy">Easy</option>
+                      <option value="medium">Medium</option>
+                      <option value="hard">Hard</option>
+                    </select>
                   ) : <select
                     value={difficulty}
                     onChange={(e) => setDifficulty(e.target.value as 'easy' | 'medium' | 'hard')}
@@ -1383,13 +1384,16 @@ export default function QuestionBank({ className = '' }: QuestionBankProps) {
                     <FiClock className="inline" /> Timer
                   </label>
                   {questionType === 'fill-in-gap' ? (
-                    <div className="flex flex-wrap gap-2">
-                      {[0, 5, 10, 20].map((minutes) => (
-                        <button key={minutes} type="button" onClick={() => setTimerMinutes(minutes)} className={`gap-choice-pill ${timerMinutes === minutes ? 'active' : ''}`}>
-                          {minutes === 0 ? 'No timer' : `${minutes} min`}
-                        </button>
-                      ))}
-                    </div>
+                    <select
+                      value={timerMinutes}
+                      onChange={(e) => setTimerMinutes(Number(e.target.value))}
+                      className="w-full px-3 py-2 border border-blue-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-900/60 text-base outline-none font-bold text-gray-900 dark:text-gray-100"
+                    >
+                      <option value={0}>No timer</option>
+                      <option value={5}>5 min</option>
+                      <option value={10}>10 min</option>
+                      <option value={20}>20 min</option>
+                    </select>
                   ) : <select
                     value={timerMinutes}
                     onChange={(e) => setTimerMinutes(Number(e.target.value))}
