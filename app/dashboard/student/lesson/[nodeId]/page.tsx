@@ -16,7 +16,7 @@ import {
 } from "@/lib/data/studyPath"
 import "../lesson-loop.css"
 import ThemeToggle from "@/components/ThemeToggle"
-import { FiArrowLeft, FiArrowRight, FiRefreshCw, FiCheck, FiBookOpen, FiX, FiAward, FiZap, FiMaximize2, FiVolume2, FiVolumeX } from "react-icons/fi"
+import { FiArrowLeft, FiArrowRight, FiRefreshCw, FiCheck, FiBookOpen, FiX, FiAward, FiZap, FiMaximize2 } from "react-icons/fi"
 import { updateStudyPathNode } from "@/src/services/api"
 
 interface SlideDef {
@@ -539,18 +539,6 @@ function LessonLoopContent() {
                   />
                 ))}
               </div>
-              {currentSlide.type !== "quiz" && currentSlide.type !== "reward" && spokenText && (
-                <button
-                  type="button"
-                  className={`ll-audio-toggle${isSpeaking ? " active" : ""}`}
-                  onClick={toggleReadAloud}
-                  aria-label={isSpeaking ? "Stop reading aloud" : "Read this page aloud"}
-                  aria-pressed={isSpeaking}
-                  title={isSpeaking ? "Stop reading aloud" : "Read this page aloud"}
-                >
-                  {isSpeaking ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
-                </button>
-              )}
             </div>
 
             {currentSlide.type !== "reward" && currentSlide.badge && (
