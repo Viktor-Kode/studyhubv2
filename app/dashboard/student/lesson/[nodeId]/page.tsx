@@ -144,6 +144,7 @@ function LessonLoopContent() {
   const [slideIdx, setSlideIdx] = useState(0)
   const [isRegenerating, setIsRegenerating] = useState(false)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
+  const [quickCheckRevealed, setQuickCheckRevealed] = useState(false)
   const [xp, setXp] = useState(2510)
   const [streak, setStreak] = useState(12)
   const [hasCompleted, setHasCompleted] = useState(false)
@@ -153,6 +154,7 @@ function LessonLoopContent() {
   const { isAuthenticated } = useAuthStore()
 
   useEffect(() => {
+    setQuickCheckRevealed(false)
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return
     const updateVoices = () => setAvailableVoices(window.speechSynthesis.getVoices())
     updateVoices()
@@ -594,6 +596,23 @@ function LessonLoopContent() {
                     </ul>
                   ) : (
                     <p className="ll-breakdown-body">Source wording is unavailable for this lesson.</p>
+                  )}
+                </section>
+                <section className="ll-source-quick-check" aria-labelledby="ll-source-quick-check-title">
+                  <h2 id="ll-source-quick-check-title">Quick check</h2>
+                  <p className="ll-source-quick-check-question">What is the main idea to remember about {node.title}?</p>
+                  <button
+                    type="button"
+                    className="ll-source-quick-check-toggle"
+                    aria-expanded={quickCheckRevealed}
+                    onClick={() => setQuickCheckRevealed((revealed) => !revealed)}
+                  >
+                    {quickCheckRevealed ? "Hide answer" : "Tap to reveal answer"}
+                  </button>
+                  {quickCheckRevealed && (
+                    <p className="ll-source-quick-check-answer" role="status">
+                      {node.summary?.trim() || node.sourceFacts?.slice(0, 2).join(" ") || "Review the main point above."}
+                    </p>
                   )}
                 </section>
               </div>

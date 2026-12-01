@@ -1251,6 +1251,29 @@ html:not(.dark) .ll-assessment-desc {
   color: #cbd5e1;
 }
 .ll-breakdown-body strong { color: #f8fafc; font-weight: 750; }
+.ll-source-quick-check {
+  max-width: 65ch;
+  margin-top: 28px;
+  padding: 20px 22px;
+  border: 1px solid rgba(46, 229, 157, .25);
+  border-radius: 16px;
+  background: rgba(15, 46, 40, .28);
+}
+.ll-source-quick-check h2 { margin: 0 0 8px; font-size: 18px; font-weight: 800; }
+.ll-source-quick-check-question { margin: 0; color: #dbe4f0; font-size: 16px; line-height: 1.55; }
+.ll-source-quick-check-toggle {
+  margin-top: 14px;
+  padding: 9px 13px;
+  border: 1px solid rgba(46, 229, 157, .45);
+  border-radius: 10px;
+  color: #6ee7b7;
+  background: rgba(46, 229, 157, .08);
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.ll-source-quick-check-toggle:hover { background: rgba(46, 229, 157, .16); }
+.ll-source-quick-check-answer { margin: 14px 0 0; color: #dbe4f0; font-size: 15px; line-height: 1.6; }
 .ll-memory-tip {
   display: flex;
   align-items: flex-start;
@@ -1307,6 +1330,10 @@ html:not(.dark) .ll-assessment-desc {
 .ll-memory-tip p { margin: 0; }
 html:not(.dark) .ll-breakdown-body { color: #334155; }
 html:not(.dark) .ll-breakdown-body strong { color: #0f172a; }
+html:not(.dark) .ll-source-quick-check { background: #f0fdf4; border-color: #bbf7d0; }
+html:not(.dark) .ll-source-quick-check-question, html:not(.dark) .ll-source-quick-check-answer { color: #334155; }
+html:not(.dark) .ll-source-quick-check-toggle { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+html:not(.dark) .ll-source-quick-check-toggle:hover { background: #d1fae5; }
 html:not(.dark) .ll-breakdown-concept { border-color: #e2e8f0; background: #fff; }
 html:not(.dark) .ll-source-facts li { background: #f8fafc; border-color: #e2e8f0; color: #334155; }
 html:not(.dark) .ll-memory-tip { background: #f5f3ff; border-color: #ddd6fe; }
