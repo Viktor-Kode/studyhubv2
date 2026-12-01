@@ -425,7 +425,7 @@ function LessonLoopContent() {
       case "assessment_intro":
         return [node.title, "Unit assessment", node.summary, "Answer each question correctly to advance. Tap next to begin."].filter(Boolean).join(". ")
       case "source":
-        return [node.title, "From your document", ...(node.sourceFacts || [])].filter(Boolean).join(". ")
+        return [node.title, "Main point", node.summary || node.sourceFacts?.slice(0, 2).join(". ")].filter(Boolean).join(". ")
       case "breakdown":
         if (currentSlide.legacyFallback) return [node.title, "Lesson recap", node.summary || node.lessonContent?.paragraphs?.[0]].filter(Boolean).join(". ")
         return [node.title, breakdownSlide?.heading, breakdownSlide?.body, currentSlide.breakdownPart === 1 ? breakdownSlide?.memoryTip : ""].filter(Boolean).join(". ")
@@ -585,10 +585,12 @@ function LessonLoopContent() {
                   </div>
                 </div>
                 <section className="ll-breakdown-section">
-                  <h2>From your document</h2>
-                  {node.sourceFacts?.length ? (
+                  <h2>Main point</h2>
+                  {node.summary?.trim() ? (
+                    <p className="ll-breakdown-body">{node.summary.trim()}</p>
+                  ) : node.sourceFacts?.length ? (
                     <ul className="ll-source-facts">
-                      {node.sourceFacts.map((fact, index) => <li key={`${index}-${fact}`}>{fact}</li>)}
+                      {node.sourceFacts.slice(0, 2).map((fact, index) => <li key={`${index}-${fact}`}>{fact}</li>)}
                     </ul>
                   ) : (
                     <p className="ll-breakdown-body">Source wording is unavailable for this lesson.</p>
