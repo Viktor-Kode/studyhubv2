@@ -251,22 +251,18 @@ function LessonLoopContent() {
       && node.breakdown.every((slide) => Boolean(slide?.heading && slide?.body))
     if (hasBreakdown) {
       list.push({ id: "breakdown_1", type: "breakdown", title: node.title, badge: "CONCEPT BREAKDOWN 1/2", breakdownPart: 0 })
+      // Check understanding after the first two content cards (source + breakdown 1).
+      list.push({ id: "quiz_1", type: "quiz", title: node.title, badge: "QUIZ 1/2", quizNum: 1 })
       list.push({ id: "breakdown_2", type: "breakdown", title: node.title, badge: "CONCEPT BREAKDOWN 2/2", breakdownPart: 1 })
     } else {
       list.push({ id: "breakdown_legacy", type: "breakdown", title: node.title, badge: "CONCEPT BREAKDOWN", breakdownPart: 0, legacyFallback: true })
+      // Legacy lessons have one breakdown card, so quiz 1 follows it.
+      list.push({ id: "quiz_1", type: "quiz", title: node.title, badge: "QUIZ 1/2", quizNum: 1 })
     }
 
     list.push({ id: "key_concepts", type: "key_concepts", title: node.title, badge: "KEY CONCEPTS" })
 
-    // Quiz 1 (Core Understanding)
-    list.push({
-      id: "quiz_1",
-      type: "quiz",
-      title: node.title,
-      badge: "QUIZ 1/2",
-      quizNum: 1
-    })
-
+    // Quiz 2 remains after the content cards; this keeps the lesson at two questions total.
     list.push({
       id: "quiz_2",
       type: "quiz",
