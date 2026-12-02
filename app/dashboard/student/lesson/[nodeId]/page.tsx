@@ -199,8 +199,6 @@ function LessonLoopContent() {
   const [isRegenerating, setIsRegenerating] = useState(false)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [quickCheckRevealed, setQuickCheckRevealed] = useState(false)
-  const [quickCheckResult, setQuickCheckResult] = useState<"knew" | "not_yet" | null>(null)
-  const [quickCheckSaving, setQuickCheckSaving] = useState(false)
   const [xp, setXp] = useState(2510)
   const [streak, setStreak] = useState(12)
   const [hasCompleted, setHasCompleted] = useState(false)
@@ -222,10 +220,6 @@ function LessonLoopContent() {
       window.speechSynthesis.cancel()
     }
   }, [nodeId, slideIdx])
-
-  useEffect(() => {
-    setQuickCheckResult(node?.quickCheckResult ?? null)
-  }, [node?.id, node?.quickCheckResult])
 
   // Read stored user stats
   useEffect(() => {
@@ -354,31 +348,6 @@ function LessonLoopContent() {
       router.push(`/dashboard/student/map/${topic.topicId}`)
     } else {
       router.push("/dashboard/student")
-    }
-  }
-
-  const saveQuickCheckResult = async (result: "knew" | "not_yet") => {
-    if (!node || !topic?.topicId || quickCheckSaving) return
-    setQuickCheckSaving(true)
-    try {
-      await trackStudyPathLessonEvent(topic.topicId, node.id, "quick_check_answered", result)
-      setQuickCheckResult(result)
-      const saved = localStorage.getItem("studyhelp_active_topic")
-      if (saved) {
-        try {
-          const storedTopic: StudyPathTopic = JSON.parse(saved)
-          const storedNode = storedTopic.nodes?.find((item) => item.id === node.id)
-          if (storedNode) {
-            storedNode.quickCheckResult = result
-            localStorage.setItem("studyhelp_active_topic", JSON.stringify(storedTopic))
-            setNodeAndTopic({ node: storedNode, topic: storedTopic })
-          }
-        } catch { /* keep the server result even when the local cache is stale */ }
-      }
-    } catch (error) {
-      console.warn("[LessonLoop] Could not save quick check result:", error)
-    } finally {
-      setQuickCheckSaving(false)
     }
   }
 
@@ -697,29 +666,7 @@ function LessonLoopContent() {
                       {quickCheckRevealed ? "Hide answer" : "Show answer"}
                     </button>
                     {quickCheckRevealed && (
-                      <>
-                        <p className="ll-source-quick-check-answer" role="status">{sourceQuickCheck.answer}</p>
-                        <div className="ll-source-quick-check-results" aria-label="How did you do?">
-                          <button
-                            type="button"
-                            className={`ll-source-quick-check-choice ${quickCheckResult === "knew" ? "selected" : ""}`}
-                            aria-pressed={quickCheckResult === "knew"}
-                            disabled={quickCheckSaving}
-                            onClick={() => void saveQuickCheckResult("knew")}
-                          >
-                            I knew it
-                          </button>
-                          <button
-                            type="button"
-                            className={`ll-source-quick-check-choice ${quickCheckResult === "not_yet" ? "selected" : ""}`}
-                            aria-pressed={quickCheckResult === "not_yet"}
-                            disabled={quickCheckSaving}
-                            onClick={() => void saveQuickCheckResult("not_yet")}
-                          >
-                            Not yet
-                          </button>
-                        </div>
-                      </>
+                      <p className="ll-source-quick-check-answer" role="status">{sourceQuickCheck.answer}</p>
                     )}
                   </section>
                 )}
