@@ -71,6 +71,8 @@ export interface LearningNode {
   unit?: string
   slideImage?: string
   summary: string
+  quickCheck?: { question: string; answer: string } | null
+  quickCheckResult?: 'knew' | 'not_yet' | null
   breakdown?: LessonBreakdownSlide[]
   sourceFacts?: string[]
   sourcePages?: number[]

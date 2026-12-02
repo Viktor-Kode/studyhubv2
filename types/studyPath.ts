@@ -40,6 +40,8 @@ export interface StudyPathNode {
   sourcePages: number[]; // Original slide numbers from the PDF (e.g., [1, 2])
   sourceFacts?: string[]; // Grounded factual claims extracted from document
   summary: string;
+  quickCheck?: { question: string; answer: string } | null;
+  quickCheckResult?: 'knew' | 'not_yet' | null;
   breakdown: BreakdownSlide[]; // Empty array [] in skeleton or when gated; populated with 2 slides when contentStatus === 'ready'
   keyConcepts: string[]; // Empty array [] in skeleton or when gated; populated when contentStatus === 'ready'
   quiz?: QuizQuestion; // Present when contentStatus === 'ready' and authorized

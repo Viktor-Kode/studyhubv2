@@ -385,6 +385,25 @@ export async function updateStudyPathNode(topicId, nodeId, status) {
   }
 }
 
+/** Persist lesson analytics and the learner's quick check self-assessment. */
+export async function trackStudyPathLessonEvent(topicId, nodeId, event, result) {
+  if (!topicId || !nodeId) throw new Error('topicId and nodeId are required');
+  const path = `/api/study-path/${encodeURIComponent(topicId)}/node/${nodeId}/events`;
+  const payload = { event, ...(result ? { result } : {}) };
+  try {
+    const response = await apiClient.post(path, payload);
+    return response.data;
+  } catch (err) {
+    try {
+      const response = await apiClient.post(`/api/backend${path}`, payload);
+      return response.data;
+    } catch (fallbackError) {
+      console.error('[api] Failed to save lesson event:', fallbackError.message);
+      throw fallbackError;
+    }
+  }
+}
+
 /** Analyze a learner's typed recall against one lesson's summary and concepts. */
 export async function analyzeStudyPathNodeSummary(topicId, nodeId, summary) {
   if (!topicId) throw new Error('topicId is required');

@@ -50,6 +50,13 @@ export declare function updateStudyPathNode(
   status: 'active' | 'completed' | 'locked'
 ): Promise<StudyPathTopic | null>;
 
+export declare function trackStudyPathLessonEvent(
+  topicId: string,
+  nodeId: number | string,
+  event: 'lesson_opened' | 'quick_check_answered',
+  result?: 'knew' | 'not_yet'
+): Promise<{ success: boolean; quickCheckResult: 'knew' | 'not_yet' | null }>;
+
 export declare function analyzeStudyPathNodeSummary(
   topicId: string,
   nodeId: number | string,
