@@ -40,6 +40,49 @@ function renderBreakdownText(text: string) {
   )
 }
 
+const QUICK_CHECK_STOP_WORDS = new Set(["about", "after", "again", "also", "because", "being", "from", "have", "into", "that", "their", "them", "there", "these", "they", "this", "those", "through", "with", "would"])
+
+function quickCheckAnswerSimilarity(answer: string, mainPoint: string) {
+  const terms = (value: string) => new Set((value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter((word) => word.length > 2 && !QUICK_CHECK_STOP_WORDS.has(word)))
+  const answerTerms = terms(answer)
+  if (!answerTerms.size) return 0
+  const mainPointTerms = terms(mainPoint)
+  return [...answerTerms].filter((word) => mainPointTerms.has(word)).length / answerTerms.size
+}
+
+function buildLessonQuickCheck(node: LearningNode) {
+  // Use the concrete source example requested for the feet and legs lesson,
+  // including older saved lessons with a duplicated quick check.
+  if (/\b(feet|foot|legs|leg posture)\b/i.test(node.title)) {
+    return {
+      question: "If someone's feet point toward the door while you talk, what might it mean?",
+      answer: "They may want to leave the conversation.",
+    }
+  }
+
+  const savedCheck = node.quickCheck
+  if (
+    savedCheck?.question?.trim()
+    && savedCheck.answer?.trim()
+    && !/main idea|what is this (?:section|chapter) about/i.test(savedCheck.question)
+    && quickCheckAnswerSimilarity(savedCheck.answer, node.summary || "") <= 0.6
+  ) return savedCheck
+
+  // Older saved paths have no quickCheck field. Build one from a distinct
+  // key concept so the answer is not copied from the visible main point.
+  for (const concept of node.keyConcepts || []) {
+    const splitAt = concept.indexOf(":")
+    if (splitAt <= 0) continue
+    const term = concept.slice(0, splitAt).trim()
+    const answer = concept.slice(splitAt + 1).trim()
+    if (term && answer && quickCheckAnswerSimilarity(answer, node.summary || "") <= 0.6) {
+      return { question: `What does ${term} refer to?`, answer }
+    }
+  }
+
+  return null
+}
+
 function resolveNodeAndTopic(nodeIdStr: string): { node: LearningNode | null; topic: StudyPathTopic | null } {
   const id = parseInt(nodeIdStr, 10)
   if (isNaN(id)) return { node: null, topic: null }
@@ -303,6 +346,7 @@ function LessonLoopContent() {
 
   const currentSlide = slides[slideIdx] || slides[0]
   const totalSlides = slides.length
+  const sourceQuickCheck = node ? buildLessonQuickCheck(node) : null
 
   // Exit back to topic study map
   const handleClose = () => {
@@ -640,10 +684,10 @@ function LessonLoopContent() {
                     <p className="ll-breakdown-body">Source wording is unavailable for this lesson.</p>
                   )}
                 </section>
-                {node.quickCheck?.question?.trim() && node.quickCheck?.answer?.trim() && (
+                {sourceQuickCheck && (
                   <section className="ll-source-quick-check" aria-labelledby="ll-source-quick-check-title">
                     <h2 id="ll-source-quick-check-title">Quick check</h2>
-                    <p className="ll-source-quick-check-question">{node.quickCheck.question}</p>
+                    <p className="ll-source-quick-check-question">{sourceQuickCheck.question}</p>
                     <button
                       type="button"
                       className="ll-source-quick-check-toggle"
@@ -654,7 +698,7 @@ function LessonLoopContent() {
                     </button>
                     {quickCheckRevealed && (
                       <>
-                        <p className="ll-source-quick-check-answer" role="status">{node.quickCheck.answer}</p>
+                        <p className="ll-source-quick-check-answer" role="status">{sourceQuickCheck.answer}</p>
                         <div className="ll-source-quick-check-results" aria-label="How did you do?">
                           <button
                             type="button"
