@@ -586,16 +586,6 @@ function StudyMapContent() {
                 <p className={`study-map-preview-eyebrow ${previewNode.status === 'completed' ? 'completed' : ''}`}>{previewNode.status === 'completed' ? 'COMPLETED LESSON' : 'UP NEXT'}</p>
                 <h2 id="study-map-preview-title">{previewNode.title}</h2>
                 <div className="study-map-preview-meta"><span><Clock3 size={15} />{minutesFor(previewNode)} min</span><span><Zap size={15} />+{previewNode.xp ?? 0} XP</span></div>
-                {previewNode.slideImage && (
-                  <div className="study-map-preview-slide my-3 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700 bg-black/5 flex justify-center">
-                    <img
-                      src={previewNode.slideImage}
-                      alt={`${previewNode.title} slide`}
-                      className="max-h-52 w-auto object-contain rounded-md"
-                      loading="lazy"
-                    />
-                  </div>
-                )}
                 {previewNode.summary?.trim() && <p className="study-map-preview-summary">{previewNode.summary.trim()}</p>}
                 <div className="study-map-preview-actions">
                   <button className="study-map-preview-primary" onClick={() => openLesson(previewNode.id)}><Play size={16} fill="currentColor" /> Start Learning</button>
