@@ -50,36 +50,24 @@ function quickCheckAnswerSimilarity(answer: string, mainPoint: string) {
   return [...answerTerms].filter((word) => mainPointTerms.has(word)).length / answerTerms.size
 }
 
-function buildLessonQuickCheck(node: LearningNode) {
-  // Use the concrete source example requested for the feet and legs lesson,
-  // including older saved lessons with a duplicated quick check.
-  if (/\b(feet|foot|legs|leg posture)\b/i.test(node.title)) {
-    return {
-      question: "If someone's feet point toward the door while you talk, what might it mean?",
-      answer: "They may want to leave the conversation.",
-    }
-  }
+function quickCheckQuotesGrounded(question: string, explanation: string) {
+  const quotes = [...question.matchAll(/["“]([^"”]+)["”]|'([^']+)'/g)]
+    .map((match) => (match[1] || match[2]).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim())
+    .filter(Boolean)
+  const normalizedExplanation = explanation.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+  return quotes.every((quote) => normalizedExplanation.includes(quote))
+}
 
+function buildLessonQuickCheck(node: LearningNode) {
   const savedCheck = node.quickCheck
+  const explanation = String(node.breakdown?.[0]?.body || "")
   if (
     savedCheck?.question?.trim()
     && savedCheck.answer?.trim()
     && !/main idea|what is this (?:section|chapter) about/i.test(savedCheck.question)
-    && quickCheckAnswerSimilarity(savedCheck.answer, node.summary || "") <= 0.6
+    && quickCheckQuotesGrounded(savedCheck.question, explanation)
+    && quickCheckAnswerSimilarity(savedCheck.answer, node.summary || "") <= 0.7
   ) return savedCheck
-
-  // Older saved paths have no quickCheck field. Build one from a distinct
-  // key concept so the answer is not copied from the visible main point.
-  for (const concept of node.keyConcepts || []) {
-    const splitAt = concept.indexOf(":")
-    if (splitAt <= 0) continue
-    const term = concept.slice(0, splitAt).trim()
-    const answer = concept.slice(splitAt + 1).trim()
-    if (term && answer && quickCheckAnswerSimilarity(answer, node.summary || "") <= 0.6) {
-      return { question: `What does ${term} refer to?`, answer }
-    }
-  }
-
   return null
 }
 
@@ -185,10 +173,14 @@ function LessonLoopContent() {
   const [selectedOpt1, setSelectedOpt1] = useState<number | null>(null)
   const [correct1, setCorrect1] = useState(false)
   const [wrong1, setWrong1] = useState<number[]>([])
+  const [attempts1, setAttempts1] = useState(0)
+  const [result1, setResult1] = useState<"correct" | "correct_with_help" | "revealed" | null>(null)
 
   const [selectedOpt2, setSelectedOpt2] = useState<number | null>(null)
   const [correct2, setCorrect2] = useState(false)
   const [wrong2, setWrong2] = useState<number[]>([])
+  const [attempts2, setAttempts2] = useState(0)
+  const [result2, setResult2] = useState<"correct" | "correct_with_help" | "revealed" | null>(null)
 
   // Final 10-Question Assessment State
   const [finalQuizzes, setFinalQuizzes] = useState<QuizData[]>([])
@@ -199,6 +191,7 @@ function LessonLoopContent() {
   const [isRegenerating, setIsRegenerating] = useState(false)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [quickCheckRevealed, setQuickCheckRevealed] = useState(false)
+  const [quickCheckResult, setQuickCheckResult] = useState<"knew" | "not_yet" | null>(null)
   const [xp, setXp] = useState(2510)
   const [streak, setStreak] = useState(12)
   const [hasCompleted, setHasCompleted] = useState(false)
@@ -238,6 +231,7 @@ function LessonLoopContent() {
   // Initialize node and quiz data
   useEffect(() => {
     if (node) {
+      setQuickCheckResult(node.quickCheckResult || null)
       if (isFinalAssessment) {
         const tenQuestions = build10QuestionFinalQuiz(topic, node)
         setFinalQuizzes(tenQuestions)
@@ -252,8 +246,16 @@ function LessonLoopContent() {
         setSelectedOpt1(null)
         setCorrect1(false)
         setWrong1([])
+        const savedQuizResults = node.quizResults || []
+        const savedResult1 = savedQuizResults.find((item) => item.questionKey === "quiz1")
+        const savedResult2 = savedQuizResults.find((item) => item.questionKey === "quiz2")
+        setAttempts1(savedResult1?.attempts || 0)
+        setResult1(savedResult1?.result || null)
+        setCorrect1(Boolean(savedResult1?.result))
+        setAttempts2(savedResult2?.attempts || 0)
+        setResult2(savedResult2?.result || null)
+        setCorrect2(Boolean(savedResult2?.result))
         setSelectedOpt2(null)
-        setCorrect2(false)
         setWrong2([])
       }
       setSlideIdx(0)
@@ -355,6 +357,10 @@ function LessonLoopContent() {
   const markNodeComplete = useCallback(async () => {
     if (!node || hasCompleted) return
     setHasCompleted(true)
+    const quizResults = [
+      ...(result1 ? [{ questionKey: "quiz1" as const, attempts: (attempts1 || 1) as 1 | 2, result: result1 }] : []),
+      ...(result2 ? [{ questionKey: "quiz2" as const, attempts: (attempts2 || 1) as 1 | 2, result: result2 }] : [])
+    ]
 
     // Update active topic in localStorage
     if (typeof window !== "undefined") {
@@ -367,6 +373,7 @@ function LessonLoopContent() {
             const idx = storedTopic.nodes.findIndex((n) => n.id === node.id)
             if (idx !== -1) {
               storedTopic.nodes[idx].status = "completed"
+              if (!isFinalAssessment) storedTopic.nodes[idx].quizResults = quizResults
               if (idx + 1 < storedTopic.nodes.length && storedTopic.nodes[idx + 1].status === "locked") {
                 storedTopic.nodes[idx + 1].status = "active"
               }
@@ -383,11 +390,11 @@ function LessonLoopContent() {
     // Call backend API to mark complete and unlock next node
     const topicId = topic?.topicId || "active"
     try {
-      await updateStudyPathNode(topicId, node.id, "completed")
+      await updateStudyPathNode(topicId, node.id, "completed", isFinalAssessment ? undefined : quizResults)
     } catch (apiErr) {
       console.warn("[LessonLoop] Backend updateStudyPathNode sync error:", apiErr)
     }
-  }, [node, topic, hasCompleted])
+  }, [node, topic, hasCompleted, isFinalAssessment, result1, result2, attempts1, attempts2])
 
   const handleRegenerateQuiz = async () => {
     if (!node || !topic?.topicId || isRegenerating) return
@@ -408,7 +415,9 @@ function LessonLoopContent() {
       if (saved) { const stored: StudyPathTopic = JSON.parse(saved); stored.nodes = stored.nodes.map((item) => item.id === node.id ? { ...item, ...fresh } : item); localStorage.setItem("studyhelp_active_topic", JSON.stringify(stored)) }
       setQuiz1(fresh.quiz || null); setQuiz2(fresh.quiz2 || null)
       setSelectedOpt1(null); setCorrect1(false); setWrong1([])
+      setAttempts1(0); setResult1(null)
       setSelectedOpt2(null); setCorrect2(false); setWrong2([])
+      setAttempts2(0); setResult2(null)
     } catch (error) { console.error("[LessonLoop] Node regeneration failed:", error) }
     finally { setIsRegenerating(false) }
   }
@@ -421,6 +430,35 @@ function LessonLoopContent() {
     }
     return topic.nodes.find((n) => n.id === node.id + 1) || null
   }, [topic, node])
+
+  const recordRegularQuizAnswer = (questionKey: "quiz1" | "quiz2", selectedIndex: number, isCorrect: boolean) => {
+    if (!topic?.topicId || !activeQuiz) return
+    const previousAttempts = questionKey === "quiz1" ? attempts1 : attempts2
+    const attempt = Math.min(2, previousAttempts + 1) as 1 | 2
+    const setAttempts = questionKey === "quiz1" ? setAttempts1 : setAttempts2
+    const setSelected = questionKey === "quiz1" ? setSelectedOpt1 : setSelectedOpt2
+    const setResolved = questionKey === "quiz1" ? setCorrect1 : setCorrect2
+    const setWrong = questionKey === "quiz1" ? setWrong1 : setWrong2
+    const setResult = questionKey === "quiz1" ? setResult1 : setResult2
+    setAttempts(attempt)
+    setSelected(selectedIndex)
+
+    if (isCorrect) {
+      const result = attempt === 1 ? "correct" : "correct_with_help"
+      setResolved(true)
+      setResult(result)
+      void trackStudyPathLessonEvent(topic.topicId, node.id, "quiz_answered", result, { quizKey: questionKey, attempt }).catch((error) => console.warn("[LessonLoop] Could not save quiz result:", error))
+      return
+    }
+
+    setWrong((previous) => previous.includes(selectedIndex) ? previous : [...previous, selectedIndex])
+    void trackStudyPathLessonEvent(topic.topicId, node.id, "quiz_answer_wrong", undefined, { quizKey: questionKey, attempt }).catch((error) => console.warn("[LessonLoop] Could not save wrong quiz answer:", error))
+    if (attempt === 2) {
+      setResolved(true)
+      setResult("revealed")
+      void trackStudyPathLessonEvent(topic.topicId, node.id, "quiz_revealed", "revealed", { quizKey: questionKey, attempt }).catch((error) => console.warn("[LessonLoop] Could not save revealed quiz answer:", error))
+    }
+  }
 
   // ── All hooks are above this line. Early returns are safe from here. ──
 
@@ -447,6 +485,7 @@ function LessonLoopContent() {
   let activeSelected: number | null = null
   let activeCorrect = false
   let activeWrong: number[] = []
+  let activeResult: "correct" | "correct_with_help" | "revealed" | null = null
 
   if (isFinalAssessment) {
     activeQuiz = finalQuizzes[qNum - 1] || null
@@ -460,20 +499,25 @@ function LessonLoopContent() {
       activeSelected = selectedOpt2
       activeCorrect = correct2
       activeWrong = wrong2
+      activeResult = result2
     } else {
       activeQuiz = quiz1
       activeSelected = selectedOpt1
       activeCorrect = correct1
       activeWrong = wrong1
+      activeResult = result1
     }
   }
 
-  const showCorrect = currentSlide.type === "quiz" && activeCorrect
+  const showCorrect = currentSlide.type === "quiz" && activeCorrect && (isFinalAssessment || activeResult !== "revealed")
+  const showRevealed = currentSlide.type === "quiz" && !isFinalAssessment && activeResult === "revealed"
   const showWrong = currentSlide.type === "quiz" && !activeCorrect && activeWrong.length > 0
-  const barBg = showCorrect ? "#0F2E28" : showWrong ? "#3B1219" : "#0F1528"
-  const barBorder = showCorrect ? "#1F6F55" : showWrong ? "#7F1D1D" : "#1E2A47"
+  const barBg = showCorrect || showRevealed ? "#0F2E28" : showWrong ? "#3B1219" : "#0F1528"
+  const barBorder = showCorrect || showRevealed ? "#1F6F55" : showWrong ? "#7F1D1D" : "#1E2A47"
 
-  const xpEarned = node.xp ?? (isFinalAssessment ? 100 : 30)
+  const xpBase = node.xp ?? (isFinalAssessment ? 100 : 30)
+  const resultFactor = (result: typeof result1) => result === "correct" ? 1 : result === "correct_with_help" ? 0.5 : 0
+  const xpEarned = isFinalAssessment ? xpBase : Math.round(xpBase * (resultFactor(result1) + resultFactor(result2)) / 2)
   const breakdownSlide = node.breakdown?.[currentSlide.breakdownPart ?? 0]
   const lessonKeyConcepts = node.keyConcepts || []
   const nextNodeTitle = node.nextNodeTitle || nextNode?.title || (nextNode ? `Lesson ${nextNode.id}` : null)
@@ -525,7 +569,7 @@ function LessonLoopContent() {
 
   // Determine if NEXT is disabled
   const isNextDisabled =
-    currentSlide.type === "quiz" && Boolean(activeQuiz) && (!activeCorrect || activeSelected === null)
+    currentSlide.type === "quiz" && Boolean(activeQuiz) && !activeCorrect
 
   const handlePrev = () => {
     if (slideIdx > 0) {
@@ -594,7 +638,7 @@ function LessonLoopContent() {
           </header>
 
           {/* MAIN */}
-          <main className={`ll-main ${currentSlide.type === "reward" ? "ll-main-reward" : ""} ${["source", "breakdown", "key_concepts"].includes(currentSlide.type) ? "ll-main-breakdown" : ""} ${(showCorrect || showWrong) ? "ll-main-feedback" : ""}`}>
+          <main className={`ll-main ${currentSlide.type === "reward" ? "ll-main-reward" : ""} ${["source", "breakdown", "key_concepts"].includes(currentSlide.type) ? "ll-main-breakdown" : ""} ${(showCorrect || showRevealed || showWrong) ? "ll-main-feedback" : ""}`}>
 
             {/* ASSESSMENT INTRO SLIDE (FOR 10-QUESTION FINAL ASSESSMENT) */}
             {currentSlide.type === "assessment_intro" && (
@@ -653,23 +697,6 @@ function LessonLoopContent() {
                     <p className="ll-breakdown-body">Source wording is unavailable for this lesson.</p>
                   )}
                 </section>
-                {sourceQuickCheck && (
-                  <section className="ll-source-quick-check" aria-labelledby="ll-source-quick-check-title">
-                    <h2 id="ll-source-quick-check-title">Quick check</h2>
-                    <p className="ll-source-quick-check-question">{sourceQuickCheck.question}</p>
-                    <button
-                      type="button"
-                      className="ll-source-quick-check-toggle"
-                      aria-expanded={quickCheckRevealed}
-                      onClick={() => setQuickCheckRevealed((revealed) => !revealed)}
-                    >
-                      {quickCheckRevealed ? "Hide answer" : "Show answer"}
-                    </button>
-                    {quickCheckRevealed && (
-                      <p className="ll-source-quick-check-answer" role="status">{sourceQuickCheck.answer}</p>
-                    )}
-                  </section>
-                )}
               </div>
             )}
 
@@ -693,6 +720,34 @@ function LessonLoopContent() {
                       <h2>{breakdownSlide?.heading}</h2>
                       <p className="ll-breakdown-body">{renderBreakdownText(breakdownSlide?.body || "Explanation unavailable.")}</p>
                     </section>
+
+                    {currentSlide.breakdownPart === 0 && sourceQuickCheck && (
+                      <section className="ll-source-quick-check" aria-labelledby="ll-source-quick-check-title">
+                        <h2 id="ll-source-quick-check-title">Quick check</h2>
+                        <p className="ll-source-quick-check-question">{sourceQuickCheck.question}</p>
+                        <button
+                          type="button"
+                          className="ll-source-quick-check-toggle"
+                          aria-expanded={quickCheckRevealed}
+                          onClick={() => setQuickCheckRevealed((revealed) => !revealed)}
+                        >
+                          {quickCheckRevealed ? "Hide answer" : "Show answer"}
+                        </button>
+                        {quickCheckRevealed && (
+                          <p className="ll-source-quick-check-answer" role="status">{sourceQuickCheck.answer}</p>
+                        )}
+                        <div className="ll-source-quick-check-actions">
+                          <button type="button" className="ll-source-quick-check-toggle" aria-pressed={quickCheckResult === "knew"} onClick={() => {
+                            setQuickCheckResult("knew")
+                            if (topic?.topicId) void trackStudyPathLessonEvent(topic.topicId, node.id, "quick_check_answered", "knew").catch((error) => console.warn("[LessonLoop] Could not save Quick check result:", error))
+                          }}>I knew it</button>
+                          <button type="button" className="ll-source-quick-check-toggle" aria-pressed={quickCheckResult === "not_yet"} onClick={() => {
+                            setQuickCheckResult("not_yet")
+                            if (topic?.topicId) void trackStudyPathLessonEvent(topic.topicId, node.id, "quick_check_answered", "not_yet").catch((error) => console.warn("[LessonLoop] Could not save Quick check result:", error))
+                          }}>Not yet</button>
+                        </div>
+                      </section>
+                    )}
 
                     {currentSlide.breakdownPart === 1 && (
                       <>
@@ -745,7 +800,7 @@ function LessonLoopContent() {
                   <div className="ll-options">
                     {activeQuiz.options.map((opt, i) => {
                       const isCorrect = activeCorrect && i === activeQuiz.correctAnswerIndex
-                      const isWrong = !activeCorrect && activeWrong.includes(i)
+                      const isWrong = activeWrong.includes(i) && (!activeCorrect || (!isFinalAssessment && i !== activeQuiz.correctAnswerIndex))
                       const isDimmed = activeCorrect && i !== activeQuiz.correctAnswerIndex
                       const optClass = isCorrect ? 'correct' : isWrong ? 'wrong' : isDimmed ? 'dimmed' : ''
                       return (
@@ -768,14 +823,8 @@ function LessonLoopContent() {
                                   }
                                 }
                               })
-                            } else if (qNum === 1) {
-                              setSelectedOpt1(i)
-                              if (i === activeQuiz!.correctAnswerIndex) setCorrect1(true)
-                              else if (!wrong1.includes(i)) setWrong1((prev) => [...prev, i])
                             } else {
-                              setSelectedOpt2(i)
-                              if (i === activeQuiz!.correctAnswerIndex) setCorrect2(true)
-                              else if (!wrong2.includes(i)) setWrong2((prev) => [...prev, i])
+                              recordRegularQuizAnswer(qNum === 1 ? "quiz1" : "quiz2", i, i === activeQuiz!.correctAnswerIndex)
                             }
                           }}
                           
@@ -847,7 +896,7 @@ function LessonLoopContent() {
                   </div>
 
                   <div className="ll-reward-total-xp">
-                    {(xp + xpEarned).toLocaleString()} XP total
+                    {xp.toLocaleString()} XP total
                   </div>
                 </div>
 
@@ -888,8 +937,8 @@ function LessonLoopContent() {
 
           {/* FOOTER */}
           {currentSlide.type !== "reward" && (
-            <footer className={`ll-footer ${showCorrect ? "ll-footer-correct" : showWrong ? "ll-footer-wrong" : ""}`}>
-              {showCorrect && (
+            <footer className={`ll-footer ${showCorrect || showRevealed ? "ll-footer-correct" : showWrong ? "ll-footer-wrong" : ""}`}>
+              {(showCorrect || showRevealed) && (
                 <div className="ll-feedback">
                   <div className="ll-feedback-icon correct">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
@@ -898,7 +947,7 @@ function LessonLoopContent() {
                     </svg>
                   </div>
                   <div>
-                    <div className="ll-feedback-title correct">Correct!</div>
+                    <div className="ll-feedback-title correct">{showRevealed ? "Answer revealed" : activeResult === "correct_with_help" ? "Correct with help" : "Correct!"}</div>
                     <div className="ll-feedback-body correct">{activeQuiz?.explanation}</div>
                   </div>
                 </div>

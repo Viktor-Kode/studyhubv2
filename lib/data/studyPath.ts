@@ -17,6 +17,12 @@ export interface QuizData {
   hint?: string
 }
 
+export interface StudyPathQuizResult {
+  questionKey: 'quiz1' | 'quiz2'
+  attempts: 1 | 2
+  result: 'correct' | 'correct_with_help' | 'revealed' | null
+}
+
 export interface LessonBreakdownSlide {
   heading: string
   body: string
@@ -80,6 +86,7 @@ export interface LearningNode {
   lessonContent?: LessonContent
   quiz?: QuizData
   quiz2?: QuizData
+  quizResults?: StudyPathQuizResult[]
   finalQuiz?: QuizData[]
   isSummary?: boolean
   isFinalQuiz?: boolean

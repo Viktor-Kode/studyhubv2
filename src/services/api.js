@@ -370,13 +370,13 @@ export async function retryStudyPathNode(topicId, nodeId) {
  * @param {number|string} nodeId 
  * @param {'active'|'completed'|'locked'} status 
  */
-export async function updateStudyPathNode(topicId, nodeId, status) {
+export async function updateStudyPathNode(topicId, nodeId, status, quizResults) {
   try {
-    const response = await apiClient.put(`/api/study-path/${encodeURIComponent(topicId)}/node/${nodeId}`, { status });
+    const response = await apiClient.put(`/api/study-path/${encodeURIComponent(topicId)}/node/${nodeId}`, { status, ...(quizResults ? { quizResults } : {}) });
     return response.data?.studyPath || null;
   } catch (err) {
     try {
-      const fb = await apiClient.put(`/api/backend/study-path/${encodeURIComponent(topicId)}/node/${nodeId}`, { status });
+      const fb = await apiClient.put(`/api/backend/study-path/${encodeURIComponent(topicId)}/node/${nodeId}`, { status, ...(quizResults ? { quizResults } : {}) });
       return fb.data?.studyPath || null;
     } catch (fbErr) {
       console.error('[api] Failed to update node status:', fbErr.message);
@@ -386,10 +386,10 @@ export async function updateStudyPathNode(topicId, nodeId, status) {
 }
 
 /** Persist lesson analytics and the learner's quick check self-assessment. */
-export async function trackStudyPathLessonEvent(topicId, nodeId, event, result) {
+export async function trackStudyPathLessonEvent(topicId, nodeId, event, result, quizMeta) {
   if (!topicId || !nodeId) throw new Error('topicId and nodeId are required');
   const path = `/api/study-path/${encodeURIComponent(topicId)}/node/${nodeId}/events`;
-  const payload = { event, ...(result ? { result } : {}) };
+  const payload = { event, ...(result ? { result } : {}), ...(quizMeta || {}) };
   try {
     const response = await apiClient.post(path, payload);
     return response.data;
