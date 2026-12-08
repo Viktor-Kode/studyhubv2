@@ -21,6 +21,16 @@ export const apiClient = axios.create({
   timeout: 55000,
 })
 
+export type StudyPathFunnelEvent = 'first_path_popup_shown' | 'sample_path_clicked' | 'upload_started' | 'upload_completed' | 'upload_failed'
+
+export const logStudyPathFunnelEvent = (event: StudyPathFunnelEvent, meta?: { errorCode?: string }) => {
+  try {
+    void apiClient.post('/study-path/funnel-event', { event, ...(meta ? { meta } : {}) }).catch(() => {})
+  } catch {
+    // Funnel logging must never interrupt the study flow.
+  }
+}
+
 // Async request interceptor — fetches a fresh Firebase ID token each time
 apiClient.interceptors.request.use(
   async (config) => {

@@ -6,6 +6,7 @@ import { extractTextFromFile } from '@/lib/utils/extraction'
 import { uploadStudyMaterial } from '@/src/services/api'
 import { openPaywallModal } from '@/lib/upgradeHandler'
 import { useAuthStore } from '@/lib/store/authStore'
+import { logStudyPathFunnelEvent } from '@/lib/api/client'
 import {
   FiCheckCircle,
   FiFileText,
@@ -363,9 +364,12 @@ export default function FirstPathModal({
   const executeGeneration = async (file: File | null, text: string, customTitle?: string) => {
     if (isGenerating) return
 
+    if (file) logStudyPathFunnelEvent('upload_started')
+
     setError(null)
     setIsGenerating(true)
     setGenerateStage('Uploading lecture note to AI...')
+    let uploadFinished = false
 
     try {
       const title =
@@ -387,6 +391,8 @@ export default function FirstPathModal({
       if (!studyPath || !studyPath.topicId) {
         throw new Error('Study path generation failed. Please try again.')
       }
+      uploadFinished = true
+      if (file) logStudyPathFunnelEvent('upload_completed')
 
       // Save active topic in localStorage so lesson view can access it instantly
       if (typeof window !== 'undefined') {
@@ -409,6 +415,11 @@ export default function FirstPathModal({
       const firstNodeId = studyPath.nodes?.[0]?.id ?? 1
       router.push(`/dashboard/student/lesson/${firstNodeId}`)
     } catch (err: unknown) {
+      if (file && !uploadFinished) {
+        const rawCode = (err as { code?: unknown })?.code
+        const errorCode = typeof rawCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(rawCode) ? rawCode : 'UPLOAD_FAILED'
+        logStudyPathFunnelEvent('upload_failed', { errorCode })
+      }
       const errorObj = err as any
       const isPaywall =
         errorObj?.code === 'PAYWALL_TRIGGERED' ||
@@ -439,6 +450,7 @@ export default function FirstPathModal({
 
   const handleUseSample = async () => {
     if (isGenerating || isLoadingSample) return
+    logStudyPathFunnelEvent('sample_path_clicked')
     setIsLoadingSample(true)
 
     // Save demo path to storage

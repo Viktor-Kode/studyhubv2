@@ -152,6 +152,7 @@ interface StudyEngagementStats {
   launchDate: string | null
   cbtRecords: { total: number; withUserId: number; withoutUserId: number }
   studyPathCreationSummary: { createdAfter: string; groups: Array<{ _id: boolean | null; paths: number; users: number; completedLesson1: number }> }
+  studyPathFunnel?: { createdAfter: string; createdBefore: string; events: Array<{ event: string; total: number; distinctUsers: number; percentOfPopupUsers: number }> }
 }
 
 const PLAN_PIE_COLORS: Record<string, string> = {
@@ -1893,7 +1894,7 @@ function PWAUsersTab({ onViewProfile }: { onViewProfile: (u: AdminUserRow) => vo
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 
-function StudyEngagementTab({ data, loading, scope, onScopeChange, createdAfter, onCreatedAfterChange }: { data: StudyEngagementStats | null; loading: boolean; scope: 'all' | 'sinceLaunch'; onScopeChange: (scope: 'all' | 'sinceLaunch') => void; createdAfter: string; onCreatedAfterChange: (date: string) => void }) {
+function StudyEngagementTab({ data, loading, scope, onScopeChange, createdAfter, onCreatedAfterChange, createdBefore, onCreatedBeforeChange }: { data: StudyEngagementStats | null; loading: boolean; scope: 'all' | 'sinceLaunch'; onScopeChange: (scope: 'all' | 'sinceLaunch') => void; createdAfter: string; onCreatedAfterChange: (date: string) => void; createdBefore: string; onCreatedBeforeChange: (date: string) => void }) {
   if (loading && !data) return <div className="p-8 text-sm text-gray-500">Loading study engagement…</div>
   if (!data) return <div className="p-8 text-sm text-gray-500">Study engagement data is unavailable. Use Refresh to try again.</div>
   const cards = [
@@ -1907,6 +1908,13 @@ function StudyEngagementTab({ data, loading, scope, onScopeChange, createdAfter,
     ['Took a CBT test', data.funnel.tookCbt],
     ['Used up the free limit', data.funnel.usedFreeLimit],
     ['Paid', data.funnel.paid],
+  ] as const
+  const pathFunnelRows = [
+    ['first_path_popup_shown', 'Popup shown'],
+    ['sample_path_clicked', 'Sample clicked'],
+    ['upload_started', 'Upload started'],
+    ['upload_completed', 'Upload completed'],
+    ['upload_failed', 'Upload failed'],
   ] as const
   return <div className="space-y-6">
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4">
@@ -1922,10 +1930,14 @@ function StudyEngagementTab({ data, loading, scope, onScopeChange, createdAfter,
       </div>
     </section>
     <section className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 sm:p-6">
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><h2 className="text-lg font-bold">StudyPath creation filter</h2><p className="text-sm text-gray-500">Demo paths match the sample path topic ID. First lesson completion means the first node has status “completed”.</p></div><label className="text-sm font-medium">Created on or after<input aria-label="StudyPath created on or after" type="date" value={createdAfter} onChange={(event) => onCreatedAfterChange(event.target.value)} className="mt-1 block rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800" /></label></div>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><h2 className="text-lg font-bold">StudyPath creation filter</h2><p className="text-sm text-gray-500">Demo paths match the sample path topic ID. First lesson completion means the first node has status “completed”.</p></div><div className="flex flex-wrap gap-3"><label className="text-sm font-medium">From<input aria-label="StudyPath created from" type="date" value={createdAfter} onChange={(event) => onCreatedAfterChange(event.target.value)} className="mt-1 block rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800" /></label><label className="text-sm font-medium">Through<input aria-label="StudyPath created through" type="date" value={createdBefore} onChange={(event) => onCreatedBeforeChange(event.target.value)} className="mt-1 block rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800" /></label></div></div>
       <div className="overflow-x-auto"><table className="w-full min-w-[500px] text-left text-sm"><thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500"><tr>{['Demo status', 'StudyPaths', 'Users', 'Completed lesson 1'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead><tbody className="divide-y divide-gray-100 dark:divide-gray-800">{[true, false, null].map((demo) => { const row = data.studyPathCreationSummary.groups.find((item) => item._id === demo); return <tr key={String(demo)}><td className="px-3 py-3">{demo === null ? 'Unspecified' : demo ? 'Demo' : 'Regular'}</td><td className="px-3 py-3">{row?.paths ?? 0}</td><td className="px-3 py-3">{row?.users ?? 0}</td><td className="px-3 py-3">{row?.completedLesson1 ?? 0}</td></tr> })}</tbody></table></div>
       <div className="mb-4"><h2 className="text-lg font-bold">StudyPaths</h2><p className="text-sm text-gray-500">{data.studyPaths.users.toLocaleString()} users · {data.studyPaths.percentOfUsers}% of {scope === 'sinceLaunch' ? 'users signed up since launch' : 'all users'}</p></div>
       <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500"><tr>{['Name or email', 'StudyPaths', 'Nodes completed', 'Last activity', 'Plan'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead><tbody className="divide-y divide-gray-100 dark:divide-gray-800">{data.studyPaths.rows.map((row) => <tr key={row.userId}><td className="px-3 py-3"><span className="block font-semibold">{row.name || row.email}</span>{row.name && <span className="text-xs text-gray-500">{row.email}</span>}</td><td className="px-3 py-3">{row.studyPaths}</td><td className="px-3 py-3">{row.nodesCompleted}</td><td className="px-3 py-3">{row.lastActivity ? format(new Date(row.lastActivity), 'MMM d, yyyy · h:mm a') : '—'}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${row.plan === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'}`}>{row.plan}</span></td></tr>)}{data.studyPaths.rows.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-gray-500">No StudyPaths created yet.</td></tr>}</tbody></table></div>
+    </section>
+    <section className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 sm:p-6">
+      <div className="mb-4"><h2 className="text-lg font-bold">StudyPath onboarding funnel</h2><p className="text-sm text-gray-500">Distinct users are compared with users who saw the first path popup for the selected date range.</p></div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500"><tr>{['Event', 'Total events', 'Distinct users', '% of popup users'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead><tbody className="divide-y divide-gray-100 dark:divide-gray-800">{pathFunnelRows.map(([event, label]) => { const row = data.studyPathFunnel?.events.find((item) => item.event === event); return <tr key={event}><td className="px-3 py-3">{label}</td><td className="px-3 py-3">{row?.total ?? 0}</td><td className="px-3 py-3">{row?.distinctUsers ?? 0}</td><td className="px-3 py-3">{row?.percentOfPopupUsers ?? 0}%</td></tr> })}</tbody></table></div>
     </section>
     <section className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 sm:p-6">
       <div className="mb-4"><h2 className="text-lg font-bold">Study funnel</h2><p className="text-sm text-gray-500">User counts at each milestone.</p></div>
@@ -2295,11 +2307,12 @@ export default function AdminDashboardPage() {
   const [engagementLoading, setEngagementLoading] = useState(false)
   const [engagementScope, setEngagementScope] = useState<'all' | 'sinceLaunch'>('all')
   const [studyPathCreatedAfter, setStudyPathCreatedAfter] = useState('2026-11-03')
+  const [studyPathCreatedBefore, setStudyPathCreatedBefore] = useState(() => new Date().toISOString().slice(0, 10))
 
   const fetchEngagement = async (scope: 'all' | 'sinceLaunch' = engagementScope) => {
     setEngagementLoading(true)
     try {
-      const res = await apiClient.get('/admin/study-engagement-stats', { params: { sinceLaunch: scope === 'sinceLaunch', studyPathCreatedAfter } })
+      const res = await apiClient.get('/admin/study-engagement-stats', { params: { sinceLaunch: scope === 'sinceLaunch', studyPathCreatedAfter, studyPathCreatedBefore } })
       setEngagement(res.data as StudyEngagementStats)
     } catch {
       setEngagement(null)
@@ -2308,7 +2321,7 @@ export default function AdminDashboardPage() {
     }
   }
 
-  useEffect(() => { void fetchEngagement(engagementScope) }, [studyPathCreatedAfter])
+  useEffect(() => { void fetchEngagement(engagementScope) }, [studyPathCreatedAfter, studyPathCreatedBefore])
 
   const fetchDashboard = async () => {
     try {
@@ -2495,7 +2508,7 @@ export default function AdminDashboardPage() {
             {activeTab === 'paywall' && <PaywallEventsTab />}
             {activeTab === 'campaigns' && <AdminCampaignsTab />}
             {activeTab === 'analytics' && <AdminAnalyticsTab stats={stats} />}
-            {activeTab === 'engagement' && <StudyEngagementTab data={engagement} loading={engagementLoading} scope={engagementScope} onScopeChange={(scope) => { setEngagementScope(scope); void fetchEngagement(scope) }} createdAfter={studyPathCreatedAfter} onCreatedAfterChange={setStudyPathCreatedAfter} />}
+            {activeTab === 'engagement' && <StudyEngagementTab data={engagement} loading={engagementLoading} scope={engagementScope} onScopeChange={(scope) => { setEngagementScope(scope); void fetchEngagement(scope) }} createdAfter={studyPathCreatedAfter} onCreatedAfterChange={setStudyPathCreatedAfter} createdBefore={studyPathCreatedBefore} onCreatedBeforeChange={setStudyPathCreatedBefore} />}
           </main>
 
           {selectedUser && (

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import { useAuthStore } from '@/lib/store/authStore'
 import { progressApi } from '@/lib/api/progressApi'
+import { apiClient, logStudyPathFunnelEvent } from '@/lib/api/client'
 import './topic-modals.css'
 import './dashboard-redesign.css'
 import { getActiveStudyPath, getUserStudyPaths, deleteStudyPath, getStudyMapCount } from '@/src/services/api'
@@ -186,6 +187,19 @@ export default function StudentDashboardPage() {
   useEffect(() => {
     loadTopics()
   }, [loadTopics])
+
+  useEffect(() => {
+    if (!showFirstPathModal || !user?.uid) return
+    const day = new Date().toISOString().slice(0, 10)
+    const dedupeKey = `studyhelp:first-path-popup-shown:${user.uid}:${day}`
+    try {
+      if (localStorage.getItem(dedupeKey)) return
+      localStorage.setItem(dedupeKey, '1')
+    } catch {
+      // Server-side deduplication still protects this event if storage is unavailable.
+    }
+    logStudyPathFunnelEvent('first_path_popup_shown')
+  }, [showFirstPathModal, user?.uid])
 
   // Fetch real progress from backend if logged in and maintain daily login activity
   const fetchProgress = useCallback(async () => {
