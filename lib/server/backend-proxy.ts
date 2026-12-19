@@ -178,7 +178,7 @@ export async function proxyBackend(req: NextRequest, pathAfterApi: string): Prom
     const outHeaders = new Headers()
     outHeaders.set('content-type', contentType)
     // Allow the streaming response to stay open on Vercel
-    outHeaders.set('cache-control', 'no-cache')
+    outHeaders.set('cache-control', 'no-cache, no-transform')
     outHeaders.set('x-accel-buffering', 'no')
     return new Response(resp.body, {
       status: resp.status,

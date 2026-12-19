@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, memo } from 'react'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import { getFirebaseToken, useAuthStore } from '@/lib/store/authStore'
 import ReactMarkdown from 'react-markdown'
@@ -59,6 +59,59 @@ interface ChatSessionFull {
   messages: ChatMessage[]
 }
 
+const tutorMarkdownComponents: React.ComponentProps<typeof ReactMarkdown>['components'] = {
+                              p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
+                              strong: ({ children }) => <strong className="font-bold">{children}</strong>,
+                              code: ({ children, ...props }: any) => (
+                                <div className="bg-slate-900 text-slate-100 border border-slate-800 rounded-lg p-3 my-2 font-mono text-xs overflow-x-auto whitespace-pre-wrap">
+                                  {children}
+                                </div>
+                              ),
+                              blockquote: ({ children }) => (
+                                <div className="bg-green-50 dark:bg-green-950/30 border-l-4 border-green-600 dark:border-[#34d399] px-3.5 py-2.5 rounded-r-lg my-2 text-slate-800 dark:text-slate-100">
+                                  {children}
+                                </div>
+                              ),
+                              table: ({ children }) => (
+                                <div className="my-4 max-w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+                                  <table className="w-full min-w-[520px] border-collapse text-left text-sm leading-relaxed">
+                                    {children}
+                                  </table>
+                                </div>
+                              ),
+                              thead: ({ children }) => (
+                                <thead className="bg-green-50 text-slate-800 dark:bg-green-500/10 dark:text-slate-100">
+                                  {children}
+                                </thead>
+                              ),
+                              th: ({ children }) => (
+                                <th className="border-b border-slate-200 px-3 py-2.5 font-semibold dark:border-white/10 sm:px-4">
+                                  {children}
+                                </th>
+                              ),
+                              td: ({ children }) => (
+                                <td className="border-b border-slate-100 px-3 py-2.5 align-top dark:border-white/5 sm:px-4">
+                                  {children}
+                                </td>
+                              ),
+                            }
+
+const TutorMarkdown = memo(function TutorMarkdown({ children }: { children: string }) {
+  return <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={tutorMarkdownComponents}>{children}</ReactMarkdown>
+})
+
+function splitTutorSuggestions(content: string): { body: string; suggestions: string[] } {
+  const lines = content.trimEnd().split('\n')
+  const last = lines[lines.length - 1].trim()
+  if (!last.startsWith('[[')) return { body: content, suggestions: [] }
+  const body = lines.slice(0, -1).join('\n').trimEnd()
+  if (!last.endsWith(']]')) return { body, suggestions: [] }
+  const suggestions = last.slice(2, -2).split('||').map(item => item.trim())
+  if (suggestions.length > 3 || suggestions.some(item => !/^[\p{L}\p{N} ]+$/u.test(item) || item.split(/\s+/).length > 8)) {
+    return { body, suggestions: [] }
+  }
+  return { body, suggestions }
+}
 export default function AiTutorPage() {
   const { user } = useAuthStore()
 
@@ -100,42 +153,14 @@ export default function AiTutorPage() {
     return () => window.cancelAnimationFrame(frame)
   }, [messages, loading])
 
-  useEffect(() => {
-    const viewport = window.visualViewport
-    const updateViewport = () => {
-      const height = viewport?.height || window.innerHeight
-      const top = viewport?.offsetTop || 0
-      document.documentElement.style.setProperty('--ai-tutor-viewport-height', `${Math.round(height)}px`)
-      document.documentElement.style.setProperty('--ai-tutor-viewport-top', `${Math.round(top)}px`)
-    }
-
-    const previousHtmlOverflow = document.documentElement.style.overflow
-    const previousBodyOverflow = document.body.style.overflow
-    document.documentElement.style.overflow = 'hidden'
-    document.body.style.overflow = 'hidden'
-    updateViewport()
-    window.addEventListener('resize', updateViewport)
-    viewport?.addEventListener('resize', updateViewport)
-    viewport?.addEventListener('scroll', updateViewport)
-
-    return () => {
-      window.removeEventListener('resize', updateViewport)
-      viewport?.removeEventListener('resize', updateViewport)
-      document.documentElement.style.removeProperty('--ai-tutor-viewport-height')
-      document.documentElement.style.removeProperty('--ai-tutor-viewport-top')
-      document.documentElement.style.overflow = previousHtmlOverflow
-      document.body.style.overflow = previousBodyOverflow
-    }
-  }, [])
-
   const handleFeedScroll = () => {
     const feed = chatFeedRef.current
     if (!feed) return
-    autoFollowRef.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 96
+    autoFollowRef.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight <= 80
   }
 
   useEffect(() => {
-    if (messages.length === 0) return
+    if (messages.length === 0 || loading) return
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
       void saveCurrentChat()
@@ -143,7 +168,7 @@ export default function AiTutorPage() {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     }
-  }, [messages, subject, sessionId])
+  }, [messages, subject, sessionId, loading])
 
   const getToken = async () => getFirebaseToken()
 
@@ -357,24 +382,35 @@ export default function AiTutorPage() {
         content: m.content,
       }))
 
-      await chatWithTutor(
-        userText,
-        extractedText || undefined,
-        historyForModel,
-        (chunk) => {
-          setMessages((prev) => {
-            const copy = [...prev]
-            const lastIdx = copy.length - 1
-            if (lastIdx >= 0 && copy[lastIdx].role === 'assistant') {
-              copy[lastIdx] = {
-                ...copy[lastIdx],
-                content: copy[lastIdx].content + chunk,
-              }
-            }
-            return copy
-          })
-        }
-      )
+      let pending = ''
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let frame = 0
+      const flush = () => {
+        if (!pending) return
+        const chunk = pending
+        pending = ''
+        setMessages(prev => {
+          const copy = [...prev]
+          const index = copy.length - 1
+          if (index >= 0 && copy[index].role === 'assistant') {
+            copy[index] = { ...copy[index], content: copy[index].content + chunk }
+          }
+          return copy
+        })
+      }
+      try {
+        await chatWithTutor(userText, extractedText || undefined, historyForModel.slice(-10), chunk => {
+          pending += chunk
+          if (!timer) timer = setTimeout(() => {
+            timer = undefined
+            frame = window.requestAnimationFrame(flush)
+          }, 50)
+        })
+      } finally {
+        if (timer) clearTimeout(timer)
+        window.cancelAnimationFrame(frame)
+        flush()
+      }
     } catch (err: any) {
       console.error('Tutor chat error:', err)
 
@@ -450,11 +486,7 @@ export default function AiTutorPage() {
       `}</style>
 
       <div
-        className="fixed inset-x-0 flex w-full max-w-full overflow-hidden bg-[#f6f7fb] text-slate-900 dark:bg-[#0a0e1a] dark:text-slate-100 font-sans"
-        style={{
-          top: 'var(--ai-tutor-viewport-top, 0px)',
-          height: 'var(--ai-tutor-viewport-height, 100dvh)',
-        }}
+        className="h-dvh flex w-full max-w-full overflow-hidden bg-[#f6f7fb] text-slate-900 dark:bg-[#0a0e1a] dark:text-slate-100 font-sans"
       >
 
         {/* ===== SIDEBAR OVERLAY (mobile) ===== */}
@@ -578,7 +610,7 @@ export default function AiTutorPage() {
           <div
             ref={chatFeedRef}
             onScroll={handleFeedScroll}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6 space-y-8 scrollbar-thin [-webkit-overflow-scrolling:touch]"
+            className="flex-1 min-h-0 overflow-y-auto scroll-auto overscroll-y-contain p-4 sm:p-6 space-y-8 scrollbar-thin [-webkit-overflow-scrolling:touch]"
           >
 
             {/* AI Welcome State */}
@@ -598,6 +630,7 @@ export default function AiTutorPage() {
             {/* Chat Messages */}
             {messages.map((msg, i) => {
               const isUser = msg.role === 'user'
+              const { body, suggestions } = isUser ? { body: msg.content, suggestions: [] } : splitTutorSuggestions(msg.content)
               return (
                 <div
                   key={i}
@@ -623,52 +656,26 @@ export default function AiTutorPage() {
                         </div>
                       ) : (
                         <div className="prose prose-slate dark:prose-invert max-w-none prose-p:leading-8 prose-p:mb-4 prose-headings:font-bold prose-headings:mt-6 prose-headings:mb-3 prose-strong:font-bold prose-ul:my-4 prose-ol:my-4 prose-li:my-1">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm, remarkMath]}
-                            rehypePlugins={[rehypeKatex]}
-                            components={{
-                              p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
-                              strong: ({ children }) => <strong className="font-bold">{children}</strong>,
-                              code: ({ children, ...props }: any) => (
-                                <div className="bg-slate-900 text-slate-100 border border-slate-800 rounded-lg p-3 my-2 font-mono text-xs overflow-x-auto whitespace-pre-wrap">
-                                  {children}
-                                </div>
-                              ),
-                              blockquote: ({ children }) => (
-                                <div className="bg-green-50 dark:bg-green-950/30 border-l-4 border-green-600 dark:border-[#34d399] px-3.5 py-2.5 rounded-r-lg my-2 text-slate-800 dark:text-slate-100">
-                                  {children}
-                                </div>
-                              ),
-                              table: ({ children }) => (
-                                <div className="my-4 max-w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
-                                  <table className="w-full min-w-[520px] border-collapse text-left text-sm leading-relaxed">
-                                    {children}
-                                  </table>
-                                </div>
-                              ),
-                              thead: ({ children }) => (
-                                <thead className="bg-green-50 text-slate-800 dark:bg-green-500/10 dark:text-slate-100">
-                                  {children}
-                                </thead>
-                              ),
-                              th: ({ children }) => (
-                                <th className="border-b border-slate-200 px-3 py-2.5 font-semibold dark:border-white/10 sm:px-4">
-                                  {children}
-                                </th>
-                              ),
-                              td: ({ children }) => (
-                                <td className="border-b border-slate-100 px-3 py-2.5 align-top dark:border-white/5 sm:px-4">
-                                  {children}
-                                </td>
-                              ),
-                            }}
-                          >
-                            {msg.content}
-                          </ReactMarkdown>
+                          <TutorMarkdown>
+                            {body}
+                          </TutorMarkdown>
                         </div>
                       )}
                     </div>
 
+                    {!isUser && suggestions.length > 0 && !loading && (
+                      <div className="flex flex-wrap gap-2 mt-3">
+                        {suggestions.map((suggestion, index) => (
+                          <button
+                            key={index}
+                            onClick={() => void sendMessage(suggestion)}
+                            className="text-xs text-slate-600 dark:text-white/70 bg-white dark:bg-[#111a2e] border border-slate-200 dark:border-white/10 px-3 py-1.5 rounded-full hover:bg-green-50 dark:hover:bg-white/5"
+                          >
+                            {suggestion}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {/* AI Message Actions */}
                     {!isUser && msg.content && (
                       <div className="flex items-center gap-2 mt-2 opacity-80 hover:opacity-100 transition-opacity">
@@ -689,7 +696,7 @@ export default function AiTutorPage() {
                           <ThumbsDown className="w-3 h-3" />
                         </button>
                         <button
-                          onClick={() => handleCopy(msg.content, i)}
+                          onClick={() => handleCopy(body, i)}
                           aria-label={copiedIndex === i ? 'Copied response' : 'Copy response'}
                           title={copiedIndex === i ? 'Copied' : 'Copy'}
                           className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-white/40 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded transition"
@@ -765,7 +772,10 @@ export default function AiTutorPage() {
                   ref={textareaRef}
                   value={input}
                   onFocus={() => setKeyboardOpen(true)}
-                  onBlur={() => setKeyboardOpen(false)}
+                  onBlur={() => { setKeyboardOpen(false); window.scrollTo(0, 0) }}
+                  enterKeyHint="send"
+                  autoComplete="off"
+                  autoCorrect="off"
                   onChange={(e) => {
                     setInput(e.target.value)
                     e.target.style.height = 'auto'
