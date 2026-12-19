@@ -33,6 +33,7 @@ import { chatWithTutor } from '@/lib/api/quizApi'
 import { extractTextFromFile } from '@/lib/utils/extraction'
 import { toast } from 'react-hot-toast'
 import { triggerUpgradeModal } from '@/lib/upgradeHandler'
+import styles from './tutorChat.module.css'
 
 const SAVE_DEBOUNCE = 3000
 
@@ -113,7 +114,7 @@ function splitTutorSuggestions(content: string): { body: string; suggestions: st
   return { body, suggestions }
 }
 export default function AiTutorPage() {
-  const { user } = useAuthStore()
+  const { user, isAuthenticated, isLoading } = useAuthStore()
 
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -123,6 +124,7 @@ export default function AiTutorPage() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [keyboardOpen, setKeyboardOpen] = useState(false)
+  const [quickActionsFade, setQuickActionsFade] = useState(true)
   const [subject, setSubject] = useState('')
 
   // Document context upload states
@@ -135,6 +137,8 @@ export default function AiTutorPage() {
 
   const saveTimerRef = useRef<NodeJS.Timeout | null>(null)
   const chatFeedRef = useRef<HTMLDivElement | null>(null)
+  const chatScreenRef = useRef<HTMLDivElement | null>(null)
+  const quickActionsRef = useRef<HTMLDivElement | null>(null)
   const autoFollowRef = useRef(true)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -144,11 +148,72 @@ export default function AiTutorPage() {
   }, [])
 
   useEffect(() => {
+    const screen = chatScreenRef.current
+    if (!screen) return
+
+    const viewport = window.visualViewport
+    let width = window.innerWidth
+    let fullHeight = Math.max(window.innerHeight, viewport?.height ?? 0)
+    let keyboardWasOpen = false
+    const updateViewport = () => {
+      const height = viewport?.height ?? window.innerHeight
+      if (window.innerWidth !== width || (!keyboardWasOpen && document.activeElement !== textareaRef.current)) {
+        width = window.innerWidth
+        fullHeight = Math.max(window.innerHeight, height)
+      } else {
+        fullHeight = Math.max(fullHeight, window.innerHeight, height)
+      }
+      screen.style.setProperty('--vvh', `${height}px`)
+      screen.style.setProperty('--vv-top', `${viewport?.offsetTop ?? 0}px`)
+      keyboardWasOpen = fullHeight - height > 120
+      setKeyboardOpen(keyboardWasOpen)
+    }
+
+    document.documentElement.classList.add('ai-tutor-scroll-lock')
+    document.body.classList.add('ai-tutor-scroll-lock')
+    updateViewport()
+    viewport?.addEventListener('resize', updateViewport)
+    viewport?.addEventListener('scroll', updateViewport)
+    window.addEventListener('resize', updateViewport)
+    return () => {
+      viewport?.removeEventListener('resize', updateViewport)
+      viewport?.removeEventListener('scroll', updateViewport)
+      window.removeEventListener('resize', updateViewport)
+      document.documentElement.classList.remove('ai-tutor-scroll-lock')
+      document.body.classList.remove('ai-tutor-scroll-lock')
+    }
+  }, [isAuthenticated, isLoading])
+
+  useEffect(() => {
+    const feed = chatFeedRef.current
+    if (!feed || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (autoFollowRef.current) feed.scrollTo({ top: feed.scrollHeight })
+    })
+    observer.observe(feed)
+    return () => observer.disconnect()
+  }, [isAuthenticated, isLoading])
+
+  useEffect(() => {
+    const row = quickActionsRef.current
+    if (!row) return
+    const updateFade = () => setQuickActionsFade(row.scrollWidth - row.clientWidth - row.scrollLeft > 1)
+    updateFade()
+    row.addEventListener('scroll', updateFade, { passive: true })
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateFade) : null
+    observer?.observe(row)
+    return () => {
+      row.removeEventListener('scroll', updateFade)
+      observer?.disconnect()
+    }
+  }, [isAuthenticated, isLoading])
+
+  useEffect(() => {
     if (!autoFollowRef.current) return
 
     const frame = window.requestAnimationFrame(() => {
       const feed = chatFeedRef.current
-      if (feed) feed.scrollTop = feed.scrollHeight
+      if (feed && autoFollowRef.current) feed.scrollTo({ top: feed.scrollHeight })
     })
     return () => window.cancelAnimationFrame(frame)
   }, [messages, loading])
@@ -366,8 +431,6 @@ export default function AiTutorPage() {
       textareaRef.current.style.height = 'auto'
     }
     setLoading(true)
-    autoFollowRef.current = true
-
     const userMsg: ChatMessage = {
       role: 'user',
       content: userText,
@@ -473,6 +536,12 @@ export default function AiTutorPage() {
     <ProtectedRoute>
       {/* Keep the tutor's loading animation local to this page. */}
       <style>{`
+        html.ai-tutor-scroll-lock, body.ai-tutor-scroll-lock {
+          overflow: hidden;
+          position: fixed;
+          inset: 0;
+          width: 100%;
+        }
         @keyframes typingBounce {
           0%, 60%, 100% {
             transform: translateY(0);
@@ -486,19 +555,20 @@ export default function AiTutorPage() {
       `}</style>
 
       <div
-        className="h-dvh flex w-full max-w-full overflow-hidden bg-[#f6f7fb] text-slate-900 dark:bg-[#0a0e1a] dark:text-slate-100 font-sans"
+        ref={chatScreenRef}
+        className={`${styles.screen} flex w-full max-w-full overflow-hidden bg-[#f6f7fb] text-slate-900 dark:bg-[#0a0e1a] dark:text-slate-100 font-sans`}
       >
 
         {/* ===== SIDEBAR OVERLAY (mobile) ===== */}
         <div
-          className={`fixed inset-0 bg-black/60 z-40 transition-opacity duration-300 md:hidden ${isSidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+          className={`absolute inset-0 bg-black/60 z-40 transition-opacity duration-300 md:hidden ${isSidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
             }`}
           onClick={() => setIsSidebarOpen(false)}
         />
 
         {/* ===== SIDEBAR ===== */}
         <aside
-          className={`w-[260px] md:w-[280px] bg-white dark:bg-[#0d1322] border-r border-slate-200 dark:border-white/10 flex flex-col flex-shrink-0 h-full p-4 pt-[max(16px,env(safe-area-inset-top))] transition-transform duration-300 ease-out z-50 fixed md:relative left-0 top-0 bottom-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+          className={`w-[260px] md:w-[280px] bg-white dark:bg-[#0d1322] border-r border-slate-200 dark:border-white/10 flex flex-col flex-shrink-0 h-full p-4 pt-[max(16px,env(safe-area-inset-top))] transition-transform duration-300 ease-out z-50 absolute md:relative left-0 top-0 bottom-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
             }`}
         >
           {/* Chat History Heading */}
@@ -573,7 +643,7 @@ export default function AiTutorPage() {
         </aside>
 
         {/* ===== MAIN CHAT ===== */}
-        <main className="flex-1 flex flex-col min-h-0 bg-[#f6f7fb] dark:bg-[#0a0e1a] overflow-hidden">
+        <main className="flex-1 flex flex-col min-h-0 min-w-0 bg-[#f6f7fb] dark:bg-[#0a0e1a] overflow-hidden">
 
           {/* Chat Header */}
           <header className="ai-tutor-header relative z-20 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))] border-b border-slate-200 dark:border-white/10 flex items-center justify-between flex-shrink-0 min-h-[56px] bg-white/90 dark:bg-[#111a2e]/90 backdrop-blur-md">
@@ -669,7 +739,7 @@ export default function AiTutorPage() {
                           <button
                             key={index}
                             onClick={() => void sendMessage(suggestion)}
-                            className="text-xs text-slate-600 dark:text-white/70 bg-white dark:bg-[#111a2e] border border-slate-200 dark:border-white/10 px-3 py-1.5 rounded-full hover:bg-green-50 dark:hover:bg-white/5"
+                            className="max-w-full whitespace-normal break-words text-left text-xs text-slate-600 dark:text-white/70 bg-white dark:bg-[#111a2e] border border-slate-200 dark:border-white/10 px-3 py-1.5 rounded-full hover:bg-green-50 dark:hover:bg-white/5"
                           >
                             {suggestion}
                           </button>
@@ -726,7 +796,7 @@ export default function AiTutorPage() {
           </div>
 
           {/* Input Bar */}
-          <div className={`flex-shrink-0 bg-transparent px-3 ${keyboardOpen ? 'pt-1 pb-1' : 'pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]'}`}>
+          <div className={`flex-none bg-transparent px-3 ${keyboardOpen ? styles.composerOpen : styles.composerClosed}`}>
             <div className="max-w-4xl mx-auto">
 
             {/* File status tag */}
@@ -771,11 +841,9 @@ export default function AiTutorPage() {
                 <textarea
                   ref={textareaRef}
                   value={input}
-                  onFocus={() => setKeyboardOpen(true)}
-                  onBlur={() => { setKeyboardOpen(false); window.scrollTo(0, 0) }}
                   enterKeyHint="send"
                   autoComplete="off"
-                  autoCorrect="off"
+                  autoCorrect="on"
                   onChange={(e) => {
                     setInput(e.target.value)
                     e.target.style.height = 'auto'
@@ -790,7 +858,7 @@ export default function AiTutorPage() {
                   placeholder={extracting ? "Extracting file text..." : "Message your AI tutor..."}
                   disabled={extracting}
                   rows={1}
-                  className="flex-1 bg-transparent border-none outline-none text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm py-2 resize-none min-h-[40px] max-h-[120px] leading-relaxed"
+                  className="flex-1 min-w-0 bg-transparent border-none outline-none text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-base py-2 resize-none min-h-[40px] max-h-[120px] leading-relaxed"
                 />
 
                 {/* Send Button */}
@@ -805,7 +873,7 @@ export default function AiTutorPage() {
               </div>
 
               {/* Suggestion Chips */}
-              <div className={`${keyboardOpen ? 'hidden' : 'flex'} items-center gap-2 mt-2 overflow-x-auto pb-1`} style={{ scrollbarWidth: 'none' }}>
+              <div ref={quickActionsRef} className={`${keyboardOpen ? 'hidden' : 'flex'} ${styles.quickActions} ${quickActionsFade ? styles.quickActionsFade : ''} items-center gap-2 mt-2 pb-1`}>
                 <button
                   onClick={() => void sendMessage("Generate quiz on this topic")}
                   className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-white/60 bg-white dark:bg-[#111a2e] hover:bg-green-50 dark:hover:bg-white/5 border border-slate-200 dark:border-white/10 px-3 py-1 rounded-full transition duration-200 whitespace-nowrap flex-shrink-0"

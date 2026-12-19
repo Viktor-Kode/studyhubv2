@@ -1,0 +1,43 @@
+.screen {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  height: 100vh;
+  height: 100dvh;
+  height: var(--vvh, 100vh);
+  overflow: hidden;
+}
+
+@supports (height: 100dvh) {
+  .screen {
+    height: var(--vvh, 100dvh);
+  }
+}
+
+.composerClosed {
+  padding-top: 12px;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+
+.composerOpen {
+  padding-top: 4px;
+  padding-bottom: 0;
+}
+
+.quickActions {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  padding-right: 16px;
+}
+
+.quickActionsFade {
+  mask-image: linear-gradient(to right, #000 85%, transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+
+.quickActions::-webkit-scrollbar {
+  display: none;
+}
